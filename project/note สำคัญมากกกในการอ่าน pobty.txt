@@ -1,0 +1,51 @@
+🎨 1. Appearance (หน้าตา)
+สำคัญมากสำหรับการแต่ง UI
+BackColor → สีพื้นหลังของ Form
+BackgroundImage → ใส่รูปพื้นหลัง
+BackgroundImageLayout → วิธีแสดงรูป (Stretch, Zoom, Tile)
+Font → ฟอนต์ของข้อความใน Form
+ForeColor → สีตัวอักษร
+Text → ชื่อที่แสดงบนหัวหน้าต่าง
+
+💡 ใช้แต่งธีม เช่น:
+
+โทนมืด → BackColor = ดำ + ForeColor = ขาว
+
+⚙️ 2. Behavior (พฤติกรรม)
+Enabled → เปิด/ปิดการใช้งาน Form
+AllowDrop → รองรับ drag & drop
+AutoValidate → ตรวจสอบข้อมูล input
+
+👉 ส่วนนี้ไม่ค่อยเกี่ยวกับ “ความสวย” แต่เกี่ยวกับการทำงาน
+
+🧩 3. Design
+(Name) → ชื่อ object (ใช้ในโค้ด)
+Language → ภาษา UI
+Locked → ล็อกไม่ให้ขยับใน Designer
+
+📐 4. Layout (โครงสร้าง/ตำแหน่ง)
+สำคัญมากสำหรับจัด UI
+Size → ขนาดหน้าจอ (เช่น 1300x800)
+Location → ตำแหน่ง
+StartPosition → จุดเริ่มเปิด (CenterScreen 👍)
+AutoSize → ปรับขนาดอัตโนมัติ
+Padding → ระยะขอบด้านใน
+
+🎮 5. Misc
+KeyPreview → ให้ Form รับ key ก่อน control
+AcceptButton → ปุ่ม Enter
+CancelButton → ปุ่ม Esc
+
+🪟 6. Window Style
+ControlBox → มีปุ่ม ปิด/ย่อ/ขยาย
+MaximizeBox / MinimizeBox → เปิด/ปิดการขยาย
+TopMost → ลอยบนสุด
+Opacity → ความโปร่งใส
+Icon → ไอคอนโปรแกรม
+
+
+
+
+ซ่อนtab 
+tabControl1.SizeMode = TabSizeMode.Fixed;
+tabControl1.ItemSize = new Size(0, 1);

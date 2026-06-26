@@ -1,0 +1,7 @@
+namespace Name
+{
+ class Program
+ {
+    
+ }   
+}

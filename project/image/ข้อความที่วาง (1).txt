@@ -1,0 +1,1113 @@
+using Microsoft.Web.WebView2.Core;
+using MySql.Data.MySqlClient;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.DirectoryServices.ActiveDirectory;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+
+using System.IO;
+using System.Linq;
+using System.Security.Principal;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
+using static WindowsFormsApp1.index;
+
+namespace WindowsFormsApp1
+{
+    public partial class index : Form
+    {
+        double startLat, startLng;
+        double endLat, endLng;
+        string accountId;
+        public index()
+        {
+            InitializeComponent();
+
+          
+
+           
+        }
+        //----------------------------------------------------------------------------------------------------
+        private string GenerateLocationId(MySqlConnection conn)
+        {
+            string newId = "LOC001";
+
+            string sql = @"
+            SELECT location_id 
+            FROM location 
+            ORDER BY CAST(SUBSTRING(location_id,4) AS UNSIGNED) DESC 
+            LIMIT 1";
+
+            MySqlCommand cmd = new MySqlCommand(sql, conn);
+
+            var lastId = cmd.ExecuteScalar();
+
+            if (lastId != null)
+            {
+                string id = lastId.ToString(); // เช่น LOC004
+                int num = int.Parse(id.Substring(3)); // เอา 004
+                num++;
+
+                newId = "LOC" + num.ToString("D3"); // LOC005
+            }
+
+            return newId;
+        }
+
+        //----------------------------------------------------------------------------------------------------
+
+        private string InsertLocation(string placeName, double lat, double lng)
+        {
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                // 🔥 1. เช็คก่อนว่ามี location นี้อยู่แล้วไหม
+                string checkSql = @"
+                    SELECT location_id 
+                    FROM location 
+                    WHERE latitude = @lat AND longitude = @lng
+                    LIMIT 1";
+
+                MySqlCommand checkCmd = new MySqlCommand(checkSql, conn);
+                checkCmd.Parameters.AddWithValue("@lat", lat);
+                checkCmd.Parameters.AddWithValue("@lng", lng);
+
+                var existingId = checkCmd.ExecuteScalar();
+
+                if (existingId != null)
+                {
+                    // ✅ ใช้ของเดิม
+                    return existingId.ToString();
+                }
+
+                // 🔥 2. ถ้าไม่มี → ค่อยสร้างใหม่
+                string locId = GenerateLocationId(conn);
+
+                string sql = @"
+                INSERT INTO location (location_id, place_name, latitude, longitude)
+                VALUES (@id, @name, @lat, @lng)";
+
+                MySqlCommand cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@id", locId);
+                cmd.Parameters.AddWithValue("@name", placeName);
+                cmd.Parameters.AddWithValue("@lat", lat);
+                cmd.Parameters.AddWithValue("@lng", lng);
+
+                cmd.ExecuteNonQuery();
+
+                return locId;
+            }
+        }
+
+
+        //----------------------------------------------------------------------------------------------------
+        private async void index_Load(object sender, EventArgs e)
+        {
+            if (string.IsNullOrEmpty(Session.AccId))
+            {
+                Login f = new Login();
+                f.Show();
+                return;
+            }
+
+            lblAccount.Text = "Account: " + Session.AccId; //แสดงรหัส
+
+
+            LoadPromotions(); // โหลด pomotioon
+            LoadStatus(); // โหลด stastus
+            //โหลดค่าเดิมถ้ายังไม่เลือก ถ้าเลือกจะโหลด
+
+            if (!string.IsNullOrEmpty(Session.Start))
+            {
+                labelStart.Text = Session.Start;
+                labelDest.Text = Session.Dest;
+                labelDistance.Text = Session.Distance;
+                labelTime.Text = Session.Time;
+                labelPrice.Text = Session.Price;
+            }
+            // larble
+            labelStart.AutoSize = false;
+            labelStart.AutoEllipsis = true;
+            labelStart.Width = 300;
+            // larble ถ้าเกินจะตัด
+            labelDest.AutoSize = false;
+            labelDest.AutoEllipsis = true;
+            labelDest.Width = 300;
+            //-----------------------------------------------------------------------------------------------------
+
+
+            //-----------------------------------------------------------------------------------------------------
+            // lblAccount.Text = "Account: " + accountId; // ตัวนี้ lable แสดงค่า Accounts
+            //-----------------------------------------------------------------------------------------------------
+
+            await webView21.EnsureCoreWebView2Async(null);
+
+            // 🔥 อนุญาต GPS
+            webView21.CoreWebView2.PermissionRequested += (s, ev) =>
+            {
+                if (ev.PermissionKind == CoreWebView2PermissionKind.Geolocation)
+                {
+                    ev.State = CoreWebView2PermissionState.Allow;
+                }
+            };
+            //-----------------------------------------------------------------------------------------------------
+            webView21.Source = new Uri(@"C:\mapAPI\map.html");
+
+            webView21.Dock = DockStyle.Fill;
+            webView21.BringToFront();
+
+            // 🔥 รับค่าจาก HTML
+            webView21.CoreWebView2.WebMessageReceived += WebMessageReceived;
+        }
+
+        //-----------------------------------------------------------------------------------------------------    
+        private void WebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string msg = e.TryGetWebMessageAsString();
+
+            try
+            {
+                var json = JObject.Parse(msg);
+
+                labelDistance.Text = json["distance"] + " km";
+                labelTime.Text = json["time"].ToString();
+                labelPrice.Text = json["fare"] + " บาท";
+
+                baseFare = Convert.ToDouble(json["fare"]);
+
+                labelStart.Text = json["start"].ToString();
+                labelDest.Text = json["dest"].ToString();
+
+                // 🔥 เก็บ lat/lng
+                startLat = Convert.ToDouble(json["startLat"]);
+                startLng = Convert.ToDouble(json["startLng"]);
+
+                endLat = Convert.ToDouble(json["endLat"]);
+                endLng = Convert.ToDouble(json["endLng"]);
+
+                // 🔥 session
+                Session.Start = labelStart.Text;
+                Session.Dest = labelDest.Text;
+                Session.Distance = labelDistance.Text;
+                Session.Time = labelTime.Text;
+                Session.Price = labelPrice.Text;
+            }
+            catch
+            {
+                Console.WriteLine("Message: " + msg);
+            }
+        }
+        //-----------------------------------------------------------------------------------------------------
+        private void buttonLogout_Click(object sender, EventArgs e)
+        {
+            Login f = new Login();
+            f.Show();
+            //this.Close();
+        }
+        //-----------------------------------------------------------------------------------------------------
+        // logout
+        private void button2_Click(object sender, EventArgs e)
+        {
+
+            DialogResult result = MessageBox.Show(
+            "คุณต้องการออกจากระบบใช่ไหม?",
+            "Logout",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question
+        );
+
+            if (result == DialogResult.Yes)
+            {
+                Session.AccId = null;
+                string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+                using (MySqlConnection conn = new MySqlConnection(connStr))
+                {
+                    conn.Open();
+
+                    string sql = "SELECT customer_id FROM customer WHERE account_id = @acc";
+
+                    MySqlCommand cmd = new MySqlCommand(sql, conn);
+                    cmd.Parameters.AddWithValue("@acc", Session.AccId);
+
+                    object result_Cid = cmd.ExecuteScalar();
+
+                    if (result != null)
+                    {
+                        Session.CustomerId = result_Cid.ToString();
+                    }
+                    else
+                    {
+                        MessageBox.Show("ไม่พบ customer");
+                    }
+                }
+
+
+
+                Login f = new Login();
+                f.Show();
+                //this.Close();
+            }
+        }
+        //-----------------------------------------------------------------------------------------------------
+
+        private void webView21_Click(object sender, EventArgs e)
+        {
+
+        }
+        private void button1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        {
+
+        }
+
+        private void lblAccount_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void button8_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new review(), MainForm.Instance.Tab1);
+        }
+
+        private void excit_Click(object sender, EventArgs e)
+        {
+            Application.Exit();
+        }
+
+        private void label1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+
+        private void panel1_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void panelLeft_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void panelRight_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void labelPrice_Click(object sender, EventArgs e)
+        {
+
+        }
+
+
+
+        private void panel1_Paint_1(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void labelStart_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void labelDest_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void panal_start_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void label7_Click(object sender, EventArgs e)
+        {
+            label7.ForeColor = Color.Black;
+            label7.ResetForeColor();
+        }
+
+        private void label7_Click_1(object sender, EventArgs e)
+        {
+            label7.BackColor = Color.Transparent;
+        }
+
+        private void panel3_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void panel4_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void labelDistance_Click(object sender, EventArgs e)
+        {
+
+        }
+        //---------------------------------------------------------------------------------
+        private void LoadPromotions()
+        {
+            comboBox1.Items.Clear();
+            comboBox1.Items.Add("ไม่มีส่วนลด");
+            promotions.Clear(); // 🔥 เพิ่ม
+            try
+            {
+                string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+                using (MySqlConnection conn = new MySqlConnection(connStr))
+                {
+                    conn.Open();
+
+                    string sql = "SELECT * FROM promotion";
+                    MySqlCommand cmd = new MySqlCommand(sql, conn);
+                    MySqlDataReader reader = cmd.ExecuteReader();
+
+                    while (reader.Read())
+                    {
+                        // MessageBox.Show("เจอข้อมูล"); // 🔥 debug
+
+                        Promotion p = new Promotion()
+                        {
+                            Id = reader["promotion_id"].ToString(),
+                            Name = reader["promotion_name"].ToString(),
+                            Type = reader["discount_type"].ToString(),
+                            Value = Convert.ToDouble(reader["discount_value"]),
+                            ExpireDate = Convert.ToDateTime(reader["valid_until"]),// อ่านจา DB
+                            max_usage = Convert.ToInt32(reader["max_usage"]),
+                        };
+                        promotions.Add(p);       // 🔥 เก็บไว้
+                        comboBox1.Items.Add(p);
+
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message); // 🔥 จะเห็น error จริง
+            }
+            comboBox1.SelectedIndex = 0;
+        }
+        public class Promotion
+        {
+            public string Id { get; set; }
+            public string Name { get; set; }
+            public string Type { get; set; }
+            public double Value { get; set; } //ราคาที่ตั้งใน DB
+
+            public DateTime ExpireDate { get; set; } // อ่านวันหมดอายุเข้ามา
+            public int max_usage { get; set; }// จำนวนบัตร
+
+            public override string ToString()
+            {
+                return $"{Name}   (หมดอายุ: {ExpireDate:dd/MM/yyyy})"; // ตัวแสดงใน combobox
+            }
+        }
+        double baseFare = 0; //ราคาที่ยังไม่มีการลด
+
+        List<Promotion> promotions = new List<Promotion>();
+
+        private void comboBox1_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            //-------------------------------------------------------------------------------------------
+            if (comboBox1.SelectedIndex == 0)
+            {
+                selectedPromotionId = null; // 🔥 สำคัญมาก อันนี้คือไม่มีส่วนลดมัยเลย แส
+            }
+            //-------------------------------------------------------------------------------------------
+            if (baseFare <= 0) return;
+
+            double finalPrice = baseFare;
+            double discountAmount = 0; // ราคาที่ลด
+            int max_usage = 0;
+            // กรณี "ไม่มีส่วนลด"
+            if (comboBox1.SelectedIndex == 0)
+            {
+                labelPrice.Text = baseFare.ToString("0") + " บาท";
+                labelDiscount.Text = "0 บาท"; // ราคาที่ลด
+                ler.Text = "0";
+                maxamount.Text = "0";
+                labelExpire.Text = "00/00/0000";
+
+                return;
+            }
+            // ดึง Promotion ที่เลือก
+            Promotion selected = comboBox1.SelectedItem as Promotion;
+            selectedPromotionId = selected.Id; // 🔥 ต้องมีบรรทัดนี้
+            if (selected != null)
+            {
+
+                if (selected.Type == "fixed")
+                {
+                    labelExpire.Text = "" + selected.ExpireDate.ToString("dd/MM/yyyy"); // ข้างห้น้าแสดงได้
+                    finalPrice = baseFare - selected.Value; //baseFare
+                    discountAmount = selected.Value; //เอาส่วนลดมาใส่
+                    max_usage = selected.max_usage;
+
+                }
+                else if (selected.Type == "percentage") // ถ้าเป็น %
+                {
+
+                    finalPrice = baseFare - (baseFare * selected.Value / 100);
+                    discountAmount = selected.Value; //เอาส่วนลดมาใส่
+                    max_usage = selected.max_usage;
+                }
+
+                // กันค่าติดลบ
+                if (finalPrice < 0) finalPrice = 0; //ถ้าราคาสุดท้ายติดลบให้ == 0
+
+                labelPrice.Text = finalPrice.ToString("0") + " บาท";
+                labelDiscount.Text = "-" + discountAmount.ToString("0") + " บาท"; // ราคาที่ลด
+                maxamount.Text = "" + selected.max_usage + " สิทธิ์";
+
+                //ler.Text = (selected.max_usage - 1).ToString() + " สิทธิ์";
+                int ri = (selected.max_usage - 1);
+
+                if (ri <= 0)
+                {
+                    ler.Text = (selected.max_usage - 1).ToString() + " สิทธิ์";
+                    ler.ForeColor = Color.Red;
+                }
+                else
+                {
+                    ler.Text = ri.ToString() + " สิทธิ์";
+                    ler.ForeColor = Color.Green;
+
+                }
+            }
+        }
+
+
+        private void labelDiscount_Click(object sender, EventArgs e)
+        {
+            //แสดงราคาที่ลด
+        }
+
+        private void panel6_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void panel5_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void label48_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void labelExpire_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void maxamount_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void panel2_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void label46_Click(object sender, EventArgs e)
+        {
+
+        }
+
+
+
+        //-------------------------------------------------------------------------------------------
+        string selectedVehicleType = "";
+        private void mocly_Click(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show(
+        "คุณต้องการเลือกมอเตอร์ไซค์ใช่ไหม?",
+        "ยืนยันการเลือก",
+        MessageBoxButtons.YesNo,
+        MessageBoxIcon.Question
+    );
+
+            if (result == DialogResult.Yes)
+            {
+                selectedVehicleType = "มอไซต์"; // เอาไว้เลือก
+                secect_type.Text = "มอไซต์";
+                // 🎨 เปลี่ยนสีปุ่ม
+                mocly.BackColor = Color.Blue;
+                car.BackColor = Color.Gray;
+            }
+        }
+
+        private void car_Click(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show(
+         "คุณต้องการเลือกรถยนต์ใช่ไหม?",
+         "ยืนยันการเลือก",
+         MessageBoxButtons.YesNo,
+         MessageBoxIcon.Question
+     );
+
+            if (result == DialogResult.Yes)
+            {
+                selectedVehicleType = "รถยนต์";
+                secect_type.Text = "รถยนต์";
+
+                mocly.BackColor = Color.Gray;
+                car.BackColor = Color.Blue;
+            }
+        }
+
+        private void secect_type_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void panel7_Paint(object sender, PaintEventArgs e)
+        {
+            Panel panel = sender as Panel;
+            int radius = 20;
+
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+
+            panel.Region = new Region(path);
+        }
+
+        private void ler_Click(object sender, EventArgs e)
+        {
+
+        }
+        //---------------------------------------insert เข้า DB----------------------------------------------------
+        string selectedPromotionId = ""; //เพิ่มตัวแปรเก็บค่า
+        //private void confirm_Click(object sender, EventArgs e)
+        //{
+
+        //    //  1. ถามก่อน
+        //    DialogResult result = MessageBox.Show(
+        //        "คุณต้องการยืนยันการจองใช่ไหม?",
+        //        "ยืนยันการจอง",
+        //        MessageBoxButtons.YesNo,
+        //        MessageBoxIcon.Question
+        //    );
+
+        //    if (result != DialogResult.Yes)
+        //    {
+        //        return; // ❌ ไม่ทำต่อ
+        //    }
+
+        //    //  2. เช็คข้อมูล
+        //    if (selectedVehicleType == "")
+        //    {
+        //        MessageBox.Show("กรุณาเลือกประเภทรถ");
+        //        return;
+
+        //    }
+
+        //    //  3. ค่อย insert DB
+        //    try
+        //    {
+        //        string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+        //        using (MySqlConnection conn = new MySqlConnection(connStr))
+        //        {
+        //            conn.Open();
+        //            string newId = "B001";
+        //            string pickupId = InsertLocation(labelStart.Text, startLat, startLng);
+        //            string destId = InsertLocation(labelDest.Text, endLat, endLng);
+        //            string sqlGetId = "SELECT booking_id FROM booking ORDER BY CAST(SUBSTRING(booking_id,2) AS UNSIGNED) DESC LIMIT 1";
+        //            MySqlCommand cmdGetId = new MySqlCommand(sqlGetId, conn);
+
+        //            var lastId = cmdGetId.ExecuteScalar();
+
+        //            if (lastId != null)
+        //            {
+        //                string id = lastId.ToString(); // เช่น B005
+        //                int num = int.Parse(id.Substring(1)); // เอาเลข 005
+        //                num++;
+        //                newId = "B" + num.ToString("D3"); // B006
+        //            }
+
+        //            string driverId = "";
+
+        //            string sqlDriver = "SELECT driver_id FROM driver WHERE status = 'active' ORDER BY RAND() LIMIT 1";
+        //            MySqlCommand cmdDriver = new MySqlCommand(sqlDriver, conn);
+
+        //            var resultDriver = cmdDriver.ExecuteScalar();
+        //            if (resultDriver != null)
+        //            {
+        //                driverId = resultDriver.ToString();
+        //            }
+        //            else
+        //            {
+        //                MessageBox.Show("ไม่มีคนขับ");
+        //                return;
+        //            }
+        //            string sql = @"
+        //            INSERT INTO booking 
+        //            (booking_id, customer_id, driver_id, promotion_id, pickup_location_id, dest_location_id, distance_km, duration_min, fare_estimate, final_fare, status)
+        //            VALUES (
+        //                @bid,
+        //                (SELECT customer_id FROM customer WHERE account_id = @accId),
+        //                @driverId,
+        //                @pid,
+        //                @pick,
+        //                @dest,
+        //                @dis,
+        //                @time,
+        //                @fare,
+        //                @final,
+        //                'pending'
+        //            )";
+
+        //            MySqlCommand cmd = new MySqlCommand(sql, conn);
+
+        //            cmd.Parameters.AddWithValue("@bid", newId);
+        //            cmd.Parameters.AddWithValue("@accId", Session.AccId);
+        //            cmd.Parameters.AddWithValue("@driverId", driverId);
+
+        //            cmd.Parameters.AddWithValue("@pid",
+        //                string.IsNullOrEmpty(selectedPromotionId) ? (object)DBNull.Value : selectedPromotionId);
+
+        //            cmd.Parameters.AddWithValue("@dis",
+        //                Convert.ToDouble(labelDistance.Text.Replace(" km", "")));
+
+        //            cmd.Parameters.AddWithValue("@time",
+        //                Convert.ToDouble(labelTime.Text.Replace(" นาที", "")));
+
+        //            cmd.Parameters.AddWithValue("@pick", pickupId);
+        //            cmd.Parameters.AddWithValue("@dest", destId);
+
+        //            cmd.Parameters.AddWithValue("@fare", baseFare);
+
+        //            cmd.Parameters.AddWithValue("@final",
+        //                Convert.ToDouble(labelPrice.Text.Replace(" บาท", "")));
+
+        //            cmd.ExecuteNonQuery();
+        //            Session.BookingId = newId;
+        //            MessageBox.Show("BookingId = " + newId); // เช็คว่า booking คือตัวไหน   
+        //            LoadStatus(); // โหลดหลังจากเปลี่ยนแปลง
+        //            MessageBox.Show("บันทึกการจองสำเร็จ 🚀");
+        //        }
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        MessageBox.Show(ex.Message);
+        //    }
+        //}
+
+        private void confirm_Click(object sender, EventArgs e)
+        {
+            // 🔥 1. ถามก่อน
+            DialogResult result = MessageBox.Show(
+                "คุณต้องการยืนยันการจองใช่ไหม?",
+                "ยืนยันการจอง",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question
+            );
+
+            if (result != DialogResult.Yes)
+            {
+                return;
+            }
+
+            // 🔥 2. VALIDATION (สำคัญมาก)
+
+            // ❌ ยังไม่เลือกจุดบนแผนที่
+            if (selectedVehicleType == "")
+            //baseFare <= 0
+
+            {
+                MessageBox.Show("กรุณาเลือกจุดเริ่มต้นและปลายทาง");
+                return;
+            }
+            // ❌ ไม่มีข้อความปลายทาง
+            if (string.IsNullOrEmpty(labelDest.Text))
+            {
+                MessageBox.Show("กรุณาเลือกจุดปลายทาง");
+                return;
+            }
+
+            // ❌ ยังไม่เลือกประเภทรถ
+            if (string.IsNullOrEmpty(selectedVehicleType))
+            {
+                MessageBox.Show("กรุณาเลือกประเภทรถ");
+                return;
+            }
+
+            // 🔥 3. INSERT DB
+            try
+            {
+                string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+                using (MySqlConnection conn = new MySqlConnection(connStr))
+                {
+                    conn.Open();
+
+                    // 🔹 สร้าง booking id
+                    string newId = "B001";
+
+                    string sqlGetId = @"
+                    SELECT booking_id 
+                    FROM booking 
+                    ORDER BY CAST(SUBSTRING(booking_id,2) AS UNSIGNED) DESC 
+                    LIMIT 1";
+
+                    MySqlCommand cmdGetId = new MySqlCommand(sqlGetId, conn);
+                    var lastId = cmdGetId.ExecuteScalar();
+
+                    if (lastId != null)
+                    {
+                        string id = lastId.ToString();
+                        int num = int.Parse(id.Substring(1));
+                        num++;
+                        newId = "B" + num.ToString("D3");
+                    }
+
+                    // 🔹 insert location
+                    string pickupId = InsertLocation(labelStart.Text, startLat, startLng);
+                    string destId = InsertLocation(labelDest.Text, endLat, endLng);
+
+                    // 🔹 สุ่ม driver
+                    string driverId = "";
+
+                    string sqlDriver = @"
+                    SELECT d.driver_id
+                    FROM driver d
+                    JOIN vehicle v ON d.driver_id = v.driver_id
+                    WHERE d.status = 'active'
+                    AND v.category = @type 
+                    ORDER BY RAND()
+                    LIMIT 1";
+
+                    MySqlCommand cmdDriver = new MySqlCommand(sqlDriver, conn);
+
+                    // 🔥 ใส่ประเภทรถที่ user เลือก
+                    cmdDriver.Parameters.AddWithValue("@type", selectedVehicleType);
+
+                    var resultDriver = cmdDriver.ExecuteScalar();
+
+                    if (resultDriver != null)
+                    {
+                        driverId = resultDriver.ToString();
+                    }
+                    else
+                    {
+                        MessageBox.Show("ไม่มีคนขับประเภทนี้");
+                        return;
+                    }
+
+                    // 🔹 insert booking
+                    string sql = @"
+                    INSERT INTO booking 
+                    (booking_id, customer_id, driver_id, promotion_id,
+                     pickup_location_id, dest_location_id,
+                     distance_km, duration_min, fare_estimate, final_fare, status)
+                    VALUES (
+                        @bid,
+                        (SELECT customer_id FROM customer WHERE account_id = @accId),
+                        @driverId,
+                        @pid,
+                        @pick,
+                        @dest,
+                        @dis,
+                        @time,
+                        @fare,
+                        @final,
+                        'pending'
+                    )";
+
+                    MySqlCommand cmd = new MySqlCommand(sql, conn);
+
+                    cmd.Parameters.AddWithValue("@bid", newId);
+                    cmd.Parameters.AddWithValue("@accId", Session.AccId);
+                    cmd.Parameters.AddWithValue("@driverId", driverId);
+
+                    cmd.Parameters.AddWithValue("@pid",
+                        string.IsNullOrEmpty(selectedPromotionId) ? (object)DBNull.Value : selectedPromotionId);
+
+                    cmd.Parameters.AddWithValue("@pick", pickupId);
+                    cmd.Parameters.AddWithValue("@dest", destId);
+
+                    cmd.Parameters.AddWithValue("@dis",
+                        Convert.ToDouble(labelDistance.Text.Replace(" km", "")));
+
+                    cmd.Parameters.AddWithValue("@time",
+                        Convert.ToDouble(labelTime.Text.Replace(" นาที", "")));
+
+                    cmd.Parameters.AddWithValue("@fare", baseFare);
+
+                    cmd.Parameters.AddWithValue("@final",
+                        Convert.ToDouble(labelPrice.Text.Replace(" บาท", "")));
+
+                    cmd.ExecuteNonQuery();
+
+                    // 🔥 เก็บ session
+                    Session.BookingId = newId;
+
+                    MessageBox.Show("BookingId = " + newId);
+                    LoadStatus();
+                    Session.DriverId = driverId; //เก็บdriver id เข้า plubic
+                    if (resultDriver != null)
+                    {
+                        driverId = resultDriver.ToString();
+                        Session.DriverId = driverId;
+                      
+                    }
+                    MessageBox.Show("บันทึกการจองสำเร็จ 🚀");
+
+                    // 🔥 ไปหน้า driver (index2)
+                    //index2 f = new index2();
+                    //f.Owner = this;   // 🔥 จำ index เดิม
+                    //f.Show();
+                    //this.Hide();
+                    //OpenFormInTab(new index2(), Tab1);
+
+
+
+                    MainForm.Instance.OpenFormInTab(new index2(), MainForm.Instance.Tab1);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message);
+            }
+        }
+
+
+
+        //---------------------------------------ฟังชันเรียกใช้สถานนะ---------------------------------------------------
+        private void LoadStatus()
+        {
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                string sql = @"
+                SELECT status
+                FROM booking
+                WHERE booking_id = @bid";
+
+                MySqlCommand cmd = new MySqlCommand(sql, conn);
+                // cmd.Parameters.AddWithValue("@accId", Session.AccId);
+                cmd.Parameters.AddWithValue("@bid", Session.BookingId);
+                var result = cmd.ExecuteScalar();
+
+                if (result != null)
+                {
+                    string status = result.ToString();
+
+                    if (status == "pending")
+                    {
+                        lblStatus.Text = "กำลังจอง";
+                        lblStatus.BackColor = Color.Yellow;
+                        lblStatus.ForeColor = Color.Black;
+                    }
+                    else if (status == "completed")
+                    {
+                        lblStatus.Text = "สำเร็จ";
+                        lblStatus.BackColor = Color.Green;
+                        lblStatus.ForeColor = Color.White;
+                    }
+                }
+                else
+                {
+                    lblStatus.Text = "ยังไม่ทำรายการ";
+                    lblStatus.BackColor = Color.Gray;
+                }
+            }
+        }
+
+        //------------------------------------------------------------------------------------
+
+
+        //------------------------------------------------------------------------------------------
+        private void button3_Click(object sender, EventArgs e)
+        {
+
+            //index2 f = new index2();
+            //f.Owner = this;   // 🔥 จำ index เดิม
+            //f.Show();
+            //this.Hide();
+            MainForm.Instance.OpenFormInTab(new index(), MainForm.Instance.Tab3);
+        }
+        private void button5_Click(object sender, EventArgs e)
+        {
+            //index_payment payment = new index_payment();
+            ////payment.Owner = this;   // 🔥 จำ index เดิม
+            //payment.Show();
+            //this.Close();
+            MainForm.Instance.OpenFormInTab(new index_payment(), MainForm.Instance.Tab1);
+
+        }
+        private void BookingHistory_Click(object sender, EventArgs e)
+        {
+            //BookingHistory bookingHistory = new BookingHistory();
+            ////bookingHistory .Owner = this;   // 🔥 จำ index เดิม
+            //bookingHistory.Show();
+            ////this.Close();
+            MainForm.Instance.OpenFormInTab(new BookingHistory(), MainForm.Instance.Tab1);
+        }
+        private void show_promotion_Click(object sender, EventArgs e)
+        {
+            //index_promotion promotion = new index_promotion();
+            ////promotion.Owner = this;   // 🔥 จำ index เดิม
+            //promotion.Show();
+            ////this.Close();
+            MainForm.Instance.OpenFormInTab(new index_promotion(), MainForm.Instance.Tab1);
+        }
+        //------------------------------------------------------------------------------------------
+        private void button1_Click_1(object sender, EventArgs e)
+        {
+            this.Show();
+        }
+
+        private void label60_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void lblStatus_Click(object sender, EventArgs e)
+        {
+
+        }
+
+
+
+
+
+
+    }
+}

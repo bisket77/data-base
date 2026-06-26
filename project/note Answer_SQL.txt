@@ -1,0 +1,144 @@
+1.อธิบาย DB 
+2.ตรงไหนคือ 3N 
+3.ระบบ transection มาปรับใช้กับระบบของเรายังไงบ้าง
+
+4.โปรเจ็คเราทำเพื่อนอะไร : เพื่อศึกษาการนำเอาฐานข้อมูลไปใช้งานแอพเคชัน โดยเราเลือกศึกษาผ่านการจำลองแอพจองรถ
+
+5.การ Transaction เวลากดจอง
+-- ทุกคำสั่งสำเร็จทั้งหมด หรือ ไม่ทำเลยแม้แต่รายการเดียว”
+ซึ่งในโค้ดนี้คือ:
+	สร้าง location
+	หา driver
+	insert/update booking
+	ทั้งหมดจะเป็น “ชุดเดียวกัน”
+ถ้ามีจุดใดพัง → rollback ทั้งหมดทันที
+✅ ตอนนี้ Transaction ครอบอะไรบ้าง
+ขั้นตอน				อยู่ใน Transaction
+Generate BookingId	✅
+Insert Location		✅
+หา Driver		✅
+Insert Booking		✅
+Update Booking		✅
+
+
+
+6. กรณีไหนที่จะ Rollback
+
+ในโค้ดนี้ ทุก Exception จะ rollback ทันที 🎯
+
+✅ ตัวอย่างกรณี Rollback
+1️⃣ หา Driver ไม่เจอ
+====================
+if (resultDriver == null)
+    throw new Exception("ไม่มีคนขับ");
+====================
+🔥 จะเกิดอะไร
+สมมุติ:
+insert location แล้ว
+แต่ไม่มี driver
+ระบบจะ: tx.Rollback();
+
+2️⃣ INSERT booking พัง
+
+เช่น:
+====================
+cmd.ExecuteNonQuery();
+====================
+เกิด error
+
+🔥 ตัวอย่างสาเหตุ
+สาเหตุ			ตัวอย่าง
+primary key 	ซ้ำ	booking_id ซ้ำ
+foreign key 	ผิด	driver_id ไม่มี
+datatype 	ผิด	string ใส่ int
+DB disconnect	mysql ดับ
+✅ ผลลัพธ์
+
+Rollback ทั้งหมด
+
+3️⃣ UPDATE booking พัง
+📌 ตรงนี้
+UPDATE booking
+
+เช่น:
+
+booking_id ไม่มี
+connection หลุด
+SQL syntax error
+
+→ rollback
+
+4️⃣ Generate Booking ID พัง
+📌 ตรงนี้
+int num =
+ int.Parse(lastId.ToString().Substring(1));
+
+เช่น DB เก็บ:
+
+booking_id = BAA
+
+parse ไม่ได้
+
+→ exception
+
+→ rollback
+
+5️⃣ InsertLocation พัง
+📌 ฟังก์ชันนี้
+InsertLocation(conn, tx, ...)
+
+เช่น:
+
+insert duplicate
+SQL error
+latitude null
+
+→ rollback
+
+6️⃣ Convert ค่าไม่ได้
+📌 เช่น
+Convert.ToDouble(
+    labelDistance.Text.Replace(" km", "")
+);
+
+ถ้า label เป็น:
+
+abc km
+
+→ convert ไม่ได้
+
+→ rollback
+
+✅ IsolationLevel.Serializable คืออะไร
+📌 ตรงนี้
+IsolationLevel.Serializable
+
+คือระดับ lock สูงสุด 🎯
+
+ป้องกัน:
+
+คนจองพร้อมกัน
+booking_id ซ้ำ
+race condition
+✅ ตัวอย่างจริง
+User A และ User B
+
+กดจองพร้อมกัน
+
+ถ้าไม่มี Serializable
+
+ทั้งคู่ได้:
+
+B005
+
+เหมือนกัน
+
+→ พัง 🚨
+
+แต่ตอนนี้
+
+คนแรก lock ไว้ก่อน
+
+อีกคนต้องรอ
+
+เลยไม่ชนกัน 🎯

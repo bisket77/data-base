@@ -1,0 +1,37 @@
+USE `labtest`;
+
+INSERT INTO users (user_id, name, email, phone) VALUES
+(1, 'John Doe', 'john@example.com', '123-456-7890'),
+(2, 'Alice Smith', 'alice@example.com', '987-654-3210'),
+(3, 'Bob Johnson', 'bob@example.com', '555-666-7777'),
+(4, 'Charlie Brown', 'charlie@example.com', '222-333-4444'),
+(5, 'David White', 'david@example.com', '111-222-3333'),
+(6, 'Emily Green', 'emily@example.com', '999-888-7777'),
+(7, 'Frank Black', 'frank@example.com', '666-555-4444'),
+(8, 'Grace Blue', 'grace@example.com', '333-222-1111');
+
+INSERT INTO courts (court_id, court_name, location, hourly_rate) VALUES
+(1, 'Court A', 'Downtown', 25.00),
+(2, 'Court B', 'Uptown', 30.00),
+(3, 'Court C', 'Suburb', 20.00),
+(4, 'Court D', 'City Park', 15.00),
+(5, 'Court E', 'Riverside', 22.50),
+(6, 'Court F', 'Central Arena', 35.00),
+(7, 'Court G', 'Sports Complex', 28.00),
+(8, 'Court H', 'Mall Roof', 18.00);
+
+INSERT INTO reservations (reservation_id, user_id, court_id, reservation_date, start_time, end_time, status) VALUES
+(1, 1, 1, '2025-03-15', '10:00:00', '12:00:00', 'confirmed'),
+(2, 2, 2, '2025-03-16', '14:00:00', '16:00:00', 'pending'),
+(3, 3, 3, '2025-03-17', '09:00:00', '11:00:00', 'confirmed'),
+(4, 4, 4, '2025-03-18', '13:00:00', '15:00:00', 'cancelled'),
+(5, 5, 5, '2025-03-19', '16:00:00', '18:00:00', 'confirmed'),
+(6, 6, 6, '2025-03-20', '08:00:00', '10:00:00', 'pending'),
+(7, 7, 7, '2025-03-21', '11:00:00', '13:00:00', 'confirmed'),
+(8, 8, 8, '2025-03-22', '15:00:00', '17:00:00', 'pending');
+
+INSERT INTO payments (payment_id, reservation_id, amount, payment_method) VALUES
+(1, 1, 50.00, 'credit_card'),
+(2, 3, 40.00, 'paypal'),
+(3, 5, 45.00, 'bank_transfer'),
+(4, 7, 56.00, 'credit_card');

@@ -1,0 +1,568 @@
+using MySql.Data.MySqlClient;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace WindowsFormsApp1
+{
+    public partial class index_profile : Form
+    {
+        public index_profile()
+        {
+            InitializeComponent();
+        }
+
+        private void index_profile_Load(object sender, EventArgs e)
+        {
+            lblAccount.Text = $"Account: {Session.fname} ";
+
+            LoadAccountName();
+            LoadpictureBox1();
+            LoadProfile();
+        }
+
+        //---------------------------------Load pricture-----------------------------------------------------------------
+        private void LoadpictureBox1()
+        {
+            pictureBox1.Width = 115;
+            pictureBox1.Height = 121;
+            pictureBox1.SizeMode = PictureBoxSizeMode.Zoom;
+            pictureBox1.Image = Properties.Resources.anna;
+        }
+
+        //---------------------------------------ฟังก์ชันโหลด fname ที่=acc---------------------------------------------------
+        private void LoadAccountName()
+        {
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                string sql = @"
+            SELECT first_name, last_name 
+            FROM customer 
+            WHERE account_id = @accId";
+
+                using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        if (reader.Read())
+                        {
+                            string fname = reader["first_name"].ToString();
+                            string lname = reader["last_name"].ToString();
+
+                            //lblAccount.Text = $"Account: {fname} {lname}";
+                            lblAccount.Text = $"Account: {fname} ";
+                            Session.fname = fname;
+                            Session.lname = lname;
+                        }
+                        else
+                        {
+                            lblAccount.Text = "Account: Unknown";
+                            Session.fname = Text;
+                        }
+                        
+                    }
+                }
+            }
+        }
+
+
+        //---------------------------------ดึงข้อมูลมาแแสดง---------------------------------------------------
+        private void LoadProfile()
+        {
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                string sql = @"SELECT c.*, a.username, a.status
+                       FROM customer c
+                       JOIN account a ON c.account_id = a.account_id
+                       WHERE c.account_id = @accId";
+
+                MySqlCommand cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                MySqlDataReader reader = cmd.ExecuteReader();
+
+                if (reader.Read())
+                {
+                    // 🔹 profile
+                    t_fname.Text = reader["first_name"].ToString();
+                    t_lname.Text = reader["last_name"].ToString();
+                    T_phone.Text = reader["phone"].ToString();
+                    t_gmail.Text = reader["email"].ToString();
+
+                    // 🔹 gender
+                    string gender = reader["gender"].ToString();
+                    male.Checked = (gender == "male");
+                    female.Checked = (gender == "female");
+
+                    // 🔹 birthday
+                    dateTimePicker1.Value = Convert.ToDateTime(reader["birthday"]);
+
+                    // 🔹 username
+                    Username.Text = reader["username"].ToString();
+
+                    // 🔹 password (ไม่โชว์จริง)
+                    Password_show.Text = "******";
+
+                    // 🔹 ชื่อด้านบน
+                    lblNamecutomer.Text = reader["first_name"].ToString() + " " + reader["last_name"].ToString();
+
+                    // 🔥 STATUS
+                    string status = reader["status"].ToString();
+
+                    if (status == "active")
+                    {
+                        State_show.Text = "Active";
+                        State_show.ForeColor = Color.White;
+                        panal_state.BackColor = Color.Green;
+                    }
+                    else
+                    {
+                        State_show.Text = "Inactive";
+                        State_show.ForeColor = Color.White;
+                        panal_state.BackColor = Color.Red;
+                    }
+                }
+            }
+        }
+        //------------------------------------delete------------------------------------------------------
+        private void btnDeleteAccount_Click(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show(
+                "คุณแน่ใจหรือไม่ว่าต้องการลบบัญชี?",
+                "ยืนยัน",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (result != DialogResult.Yes) return;
+
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                string sql = "UPDATE account SET status='inactive' WHERE account_id=@accId";
+
+                MySqlCommand cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                cmd.ExecuteNonQuery();
+            }
+
+            MessageBox.Show("บัญชีถูกปิดใช้งานแล้ว");
+
+            // 🔥 logout กันพัง
+            Session.AccId = null;
+
+            Login login = new Login();
+            login.Show();
+            this.Close();
+        }
+        //------------------------------------------------------------------------------------------
+        private void panelLeft_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void state_Paint(object sender, PaintEventArgs e)
+        {
+            //-----------------------------------------------------------------------------------------------------
+            Panel panel = sender as Panel;
+            int radius = 20;
+            GraphicsPath path = new GraphicsPath();
+
+            path.StartFigure();
+            path.AddArc(0, 0, radius, radius, 180, 90);
+            path.AddArc(panel.Width - radius, 0, radius, radius, 270, 90);
+            path.AddArc(panel.Width - radius, panel.Height - radius, radius, radius, 0, 90);
+            path.AddArc(0, panel.Height - radius, radius, radius, 90, 90);
+            path.CloseFigure();
+            panel.Region = new Region(path);
+            //-----------------------------------------
+        }
+
+        private void excit_Click(object sender, EventArgs e)
+        {
+            Application.Exit();
+        }
+
+        private void index_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(MainForm.Instance.IndexForm, MainForm.Instance.Tab1); //ตัวนี้ทำการสลับเฉยๆไม่ได้สร้าบงใหม่
+        }
+
+        private void bt_driver_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new index2(), MainForm.Instance.Tab2);
+        }
+
+        private void bt_payment_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new index_payment(), MainForm.Instance.Tab3);
+        }
+
+        private void bt_History_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new BookingHistory(), MainForm.Instance.Tab4);
+        }
+
+        private void by_promotion_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new index_promotion(), MainForm.Instance.Tab5);
+        }
+
+        private void bt_review_Click(object sender, EventArgs e)
+        {
+            MainForm.Instance.OpenFormInTab(new review(), MainForm.Instance.Tab1);
+        }
+
+        private void panel1_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
+        private void label6_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void save_data_Click(object sender, EventArgs e)
+        {
+            //string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            //using (MySqlConnection conn = new MySqlConnection(connStr))
+            //{
+            //    conn.Open();
+
+            //    string sql = @"UPDATE customer 
+            //           SET first_name=@fname,
+            //               last_name=@lname,
+            //               phone=@phone,
+            //               email=@email,
+            //               gender=@gender,
+            //               birthday=@birthday
+            //           WHERE account_id=@accId";
+
+            //    using (MySqlCommand cmd = new MySqlCommand(sql, conn))
+            //    {
+            //        cmd.Parameters.AddWithValue("@fname", t_fname.Text);
+            //        cmd.Parameters.AddWithValue("@lname", t_lname.Text);
+            //        cmd.Parameters.AddWithValue("@phone", T_phone.Text);
+            //        cmd.Parameters.AddWithValue("@email", t_gmail.Text);
+
+            //        // gender
+            //        string gender = male.Checked ? "male" : "female";
+            //        cmd.Parameters.AddWithValue("@gender", gender);
+
+            //        // birthday
+            //        cmd.Parameters.AddWithValue("@birthday", dateTimePicker1.Value);
+
+            //        // สำคัญสุด!!
+            //        cmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+            //        int rows = cmd.ExecuteNonQuery();
+
+            //        if (rows > 0)
+            //        {
+            //            MessageBox.Show("อัปเดตสำเร็จ 🎉");
+            //        }
+            //        else
+            //        {
+            //            MessageBox.Show("ไม่พบข้อมูลที่จะอัปเดต");
+            //        }
+            //        LoadAccountName();
+            //    }
+            //}
+            //-------------------------------------------------------------------------------------
+            string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+            using (MySqlConnection conn = new MySqlConnection(connStr))
+            {
+                conn.Open();
+
+                // =========================
+                // 🔹 1. โหลดข้อมูลเดิม
+                // =========================
+                string selectSql = "SELECT * FROM customer WHERE account_id=@accId";
+                MySqlCommand selectCmd = new MySqlCommand(selectSql, conn);
+                selectCmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                MySqlDataReader reader = selectCmd.ExecuteReader();
+
+                if (!reader.Read())
+                {
+                    MessageBox.Show("ไม่พบข้อมูล");
+                    return;
+                }
+
+                string oldFname = reader["first_name"].ToString();
+                string oldLname = reader["last_name"].ToString();
+                string oldPhone = reader["phone"].ToString();
+                string oldEmail = reader["email"].ToString();
+                string oldGender = reader["gender"].ToString();
+                DateTime oldBirthday = Convert.ToDateTime(reader["birthday"]);
+
+                reader.Close();
+
+                // =========================
+                // 🔹 2. เช็คค่าที่เปลี่ยน
+                // =========================
+                string fname = string.IsNullOrWhiteSpace(t_fname.Text) ? oldFname : t_fname.Text;
+                string lname = string.IsNullOrWhiteSpace(t_lname.Text) ? oldLname : t_lname.Text;
+                string phone = string.IsNullOrWhiteSpace(T_phone.Text) ? oldPhone : T_phone.Text;
+                string email = string.IsNullOrWhiteSpace(t_gmail.Text) ? oldEmail : t_gmail.Text;
+
+                string gender = male.Checked || female.Checked
+                    ? (male.Checked ? "male" : "female")
+                    : oldGender;
+
+                DateTime birthday = dateTimePicker1.Value;
+
+                // =========================
+                // 🔹 3. UPDATE profile
+                // =========================
+                string updateSql = @"UPDATE customer 
+                            SET first_name=@fname,
+                                last_name=@lname,
+                                phone=@phone,
+                                email=@email,
+                                gender=@gender,
+                                birthday=@birthday
+                            WHERE account_id=@accId";
+
+                MySqlCommand cmd = new MySqlCommand(updateSql, conn);
+
+                cmd.Parameters.AddWithValue("@fname", fname);
+                cmd.Parameters.AddWithValue("@lname", lname);
+                cmd.Parameters.AddWithValue("@phone", phone);
+                cmd.Parameters.AddWithValue("@email", email);
+                cmd.Parameters.AddWithValue("@gender", gender);
+                cmd.Parameters.AddWithValue("@birthday", birthday);
+                cmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                cmd.ExecuteNonQuery();
+
+                // =========================
+                // 🔐 4. เปลี่ยนรหัสผ่าน (ถ้ามีกรอก)
+                // =========================
+                if (!string.IsNullOrWhiteSpace(t_oldpass.Text) ||
+                    !string.IsNullOrWhiteSpace(t_newpass.Text) ||
+                    !string.IsNullOrWhiteSpace(t_confirmpass.Text))
+                {
+                    // เช็คกรอกครบ
+                    if (string.IsNullOrWhiteSpace(t_oldpass.Text) ||
+                        string.IsNullOrWhiteSpace(t_newpass.Text) ||
+                        string.IsNullOrWhiteSpace(t_confirmpass.Text))
+                    {
+                        MessageBox.Show("กรุณากรอกรหัสผ่านให้ครบ");
+                        return;
+                    }
+
+                    // เช็ค new = confirm
+                    if (t_newpass.Text != t_confirmpass.Text)
+                    {
+                        MessageBox.Show("รหัสผ่านใหม่ไม่ตรงกัน");
+                        return;
+                    }
+
+                    // 🔥 เช็ครหัสเดิม
+                    string checkSql = "SELECT encoded_password FROM account WHERE account_id=@accId";
+                    MySqlCommand checkCmd = new MySqlCommand(checkSql, conn);
+                    checkCmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                    string dbPass = checkCmd.ExecuteScalar()?.ToString();
+
+                    if (dbPass != t_oldpass.Text)
+                    {
+                        MessageBox.Show("รหัสผ่านเดิมไม่ถูกต้อง");
+                        return;
+                    }
+
+                    // 🔥 UPDATE password
+                    string updatePassSql = "UPDATE account SET encoded_password=@newpass WHERE account_id=@accId";
+                    MySqlCommand passCmd = new MySqlCommand(updatePassSql, conn);
+
+                    passCmd.Parameters.AddWithValue("@newpass", t_newpass.Text);
+                    passCmd.Parameters.AddWithValue("@accId", Session.AccId);
+
+                    passCmd.ExecuteNonQuery();
+
+                    MessageBox.Show("เปลี่ยนรหัสผ่านสำเร็จ 🔐");
+                }
+
+                MessageBox.Show("บันทึกข้อมูลเรียบร้อย ✅");
+
+                LoadAccountName();
+            }
+        }
+
+        private void t_fname_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void t_lname_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void T_phone_TextChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void male_CheckedChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void female_CheckedChanged(object sender, EventArgs e)
+        {
+
+        }
+
+        private void logout_Click(object sender, EventArgs e)
+        {
+            // logout
+            DialogResult result = MessageBox.Show(
+            "คุณต้องการออกจากระบบใช่ไหม?",
+            "Logout",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question
+        );
+
+            if (result == DialogResult.Yes)
+            {
+                Session.AccId = null;
+                Login f = new Login();
+                f.Show();
+                //this.Close();
+            }
+        }
+
+        private void pictureBox1_Click(object sender, EventArgs e)
+        {
+
+        }
+
+        private void btnDeleteAccount_Click_1(object sender, EventArgs e)
+        {
+            DialogResult result = MessageBox.Show(
+                "คุณแน่ใจหรือไม่ว่าต้องการลบบัญชี?",
+                "ยืนยันการลบบัญชี",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+
+            if (result != DialogResult.Yes) return;
+
+            try
+            {
+                string connStr = "server=localhost;user=root;password=;database=mydb2;";
+
+                using (MySqlConnection conn = new MySqlConnection(connStr))
+                {
+                    conn.Open();
+
+                    // ✅ ดึง customer_id จาก DB ตรงๆ ไม่พึ่ง Session
+                    string getCusId = "SELECT customer_id FROM customer WHERE account_id = @accId";
+                    string cusId = null;
+
+                    using (MySqlCommand cmd = new MySqlCommand(getCusId, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@accId", Session.AccId);
+                        object res = cmd.ExecuteScalar();
+                        if (res != null) cusId = res.ToString();
+                    }
+
+                    if (cusId == null)
+                    {
+                        MessageBox.Show("ไม่พบข้อมูล customer");
+                        return;
+                    }
+
+                    using (MySqlTransaction tx = conn.BeginTransaction())
+                    {
+                        try
+                        {
+                            // 1. ลบ review
+                            Execute(conn, tx, "DELETE FROM review WHERE customer_id = @id", cusId);
+
+                            // 2. ลบ payment (วน booking)
+                            List<string> bookingIds = new List<string>();
+                            using (MySqlCommand cmd = new MySqlCommand(
+                                "SELECT booking_id FROM booking WHERE customer_id = @id", conn, tx))
+                            {
+                                cmd.Parameters.AddWithValue("@id", cusId);
+                                using (var r = cmd.ExecuteReader())
+                                    while (r.Read())
+                                        bookingIds.Add(r[0].ToString());
+                            }
+
+                            foreach (string bid in bookingIds)
+                                Execute(conn, tx, "DELETE FROM payment WHERE booking_id = @id", bid);
+
+                            // 3. ลบ booking
+                            Execute(conn, tx, "DELETE FROM booking WHERE customer_id = @id", cusId);
+
+                            // 4. ลบ payment_method
+                            Execute(conn, tx, "DELETE FROM payment_method WHERE customer_id = @id", cusId);
+
+                            // 5. ลบ customer
+                            Execute(conn, tx, "DELETE FROM customer WHERE customer_id = @id", cusId);
+
+                            // 6. ลบ account
+                            Execute(conn, tx, "DELETE FROM account WHERE account_id = @id", Session.AccId);
+
+                            tx.Commit();
+                        }
+                        catch
+                        {
+                            tx.Rollback();
+                            throw;
+                        }
+                    }
+                }
+
+                MessageBox.Show("ลบบัญชีเรียบร้อยแล้ว ✅");
+
+                Session.AccId = null;
+                Session.CustomerId = null;
+
+                Login login = new Login();
+                login.Show();
+                MainForm.Instance.Hide();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
+        }
+
+        // ✅ helper ลด code ซ้ำ
+        private void Execute(MySqlConnection conn, MySqlTransaction tx, string sql, string id)
+        {
+            using (MySqlCommand cmd = new MySqlCommand(sql, conn, tx))
+            {
+                cmd.Parameters.AddWithValue("@id", id);
+                cmd.ExecuteNonQuery();
+            }
+        }
+    }
+}

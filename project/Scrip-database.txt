@@ -1,0 +1,50 @@
+============== Login ==============
+สำหรับการทำงานของโปรแกรม หน้าต่าง log เราจะมีในส่วนของระบบ login และ reg
+เข้ามาหน้าต่างของ
+
+============== index ==============
+ขั้นตอนที่อยู่ภายใน Transaction มีดังนี้
+
+1.Generate Booking ID
+2.Insert Location
+3.ดึง DB ที่เราเลือกมาดู Ative และมีรถยนต์หรือมอไซต์ Driver
+4.Insert Booking
+5.check Update Booking
+
+ถ้ามีขั้นตอนไหนเกิดปัญหา ระบบจะทำการ Rollback ทันที
+==============
+1  กรณีแรก คือ หา Driver ไม่เจอ
+ถึงแม้ระบบจะ Insert Location ไปแล้ว
+แต่ถ้าไม่มีคนขับ ระบบจะยกเลิกทั้งหมดทันที
+==============
+กรณีที่สอง คือ Insert Booking เกิด Error
+เช่น Booking ID ซ้ำ
+Foreign Key ไม่ถูกต้อง
+Datatype ไม่ตรง
+หรือ Database หลุด
+ระบบก็จะ Rollback ทั้งหมดเช่นกัน
+==============
+กรณีที่สาม คือ Update Booking พัง
+เช่น SQL Syntax Error
+Connection หลุด
+หรือ Booking ID ไม่มีอยู่จริง
+ก็จะถูก Rollback ทั้งหมด
+==============
+กรณีที่สี่ คือ Generate Booking ID เกิดปัญหา
+เช่นระบบอ่านค่า Booking ID แล้วแปลงตัวเลขไม่ได้
+ก็จะเกิด Exception และ Rollback ทันที
+==============
+กรณีที่ห้า คือ Insert Location มีปัญหา
+เช่น SQL Error
+ข้อมูลซ้ำ
+หรือค่า Latitude เป็น Null
+ระบบก็จะยกเลิกทั้งหมด
+==============
+
+
+คำถาม : 
+
+
+
+
+
